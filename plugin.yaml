@@ -1,0 +1,21 @@
+name: project-asset-vault
+version: 0.1.0
+description: "Durable project materials capability with per-user storage, versions, search, recycle-bin recovery, and registered Feishu resource links."
+provides_skills:
+  - project-asset-vault
+provides_tools:
+  - project_asset_vault_overview
+  - project_asset_vault_list
+  - project_asset_vault_search
+  - project_asset_vault_get
+  - project_asset_vault_create_group
+  - project_asset_vault_record_text
+  - project_asset_vault_import_file
+  - project_asset_vault_replace_version
+  - project_asset_vault_update_metadata
+  - project_asset_vault_trash
+  - project_asset_vault_restore
+  - project_asset_vault_link
+  - project_asset_vault_register_external_link
+  - project_asset_vault_register_feishu_resource
+  - project_asset_vault_check_feishu_access
