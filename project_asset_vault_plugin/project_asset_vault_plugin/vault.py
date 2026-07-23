@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,6 +22,26 @@ class QuotaExceeded(RuntimeError):
 
 class HostQuotaUnavailable(RuntimeError):
     pass
+
+
+class VaultBusyError(RuntimeError):
+    """A retryable, user-safe database contention error."""
+
+
+_initialise_lock = threading.RLock()
+
+
+def _stable_database_error(exc: sqlite3.Error) -> VaultBusyError:
+    """Never expose SQLite implementation errors through save operations."""
+    return VaultBusyError("资料库当前正忙，未保存本次操作，请稍后重试。")
+
+
+@contextmanager
+def write_connection() -> Iterator[sqlite3.Connection]:
+    """Acquire SQLite's write lock before reading state used for a write."""
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        yield db
 
 
 def now() -> str:
@@ -89,8 +110,11 @@ def connection() -> Iterator[sqlite3.Connection]:
 
 
 def initialise() -> None:
-    with connection() as db:
-        db.executescript(
+    # Repeated schema setup is part of every public call; serialize it in-process
+    # so two concurrent first writes do not contend on CREATE/PRAGMA statements.
+    with _initialise_lock:
+        with connection() as db:
+            db.executescript(
             """
             CREATE TABLE IF NOT EXISTS groups (
               id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL,
@@ -159,19 +183,27 @@ def _group_by_name(db: sqlite3.Connection, name: str, kind: str = "custom") -> s
         return row
     ident = str(uuid4())
     stamp = now()
-    db.execute("INSERT INTO groups VALUES (?, ?, ?, ?, 'active', ?, ?)", (ident, current_owner, name, kind, stamp, stamp))
-    _audit(db, "create_group", ident, {"name": name, "kind": kind})
-    return db.execute("SELECT * FROM groups WHERE id=?", (ident,)).fetchone()
+    inserted = db.execute(
+        "INSERT OR IGNORE INTO groups VALUES (?, ?, ?, ?, 'active', ?, ?)",
+        (ident, current_owner, name, kind, stamp, stamp),
+    ).rowcount
+    if inserted:
+        _audit(db, "create_group", ident, {"name": name, "kind": kind})
+    return db.execute("SELECT * FROM groups WHERE owner_id=? AND name=?", (current_owner, name)).fetchone()
 
 
 def create_group(name: str, kind: str = "custom") -> dict[str, Any]:
     name = str(name).strip()
     if not name:
         raise ValueError("资料分组名称不能为空。")
-    initialise()
-    with connection() as db:
-        row = _group_by_name(db, name, kind)
-        return {"id": row["id"], "name": row["name"], "kind": row["kind"]}
+    try:
+        initialise()
+        with write_connection() as db:
+            row = _group_by_name(db, name, kind)
+            db.commit()
+            return {"id": row["id"], "name": row["name"], "kind": row["kind"]}
+    except sqlite3.Error as exc:
+        raise _stable_database_error(exc) from exc
 
 
 def _group_for(db: sqlite3.Connection, group_id: str | None, group_name: str | None) -> sqlite3.Row:
@@ -192,9 +224,8 @@ def _used_bytes(db: sqlite3.Connection) -> int:
 
 
 def _check_quota(db: sqlite3.Connection, additional: int) -> None:
-    limit = quota_limit()
-    if limit is not None and _used_bytes(db) + additional > limit:
-        raise QuotaExceeded("资料空间不足，当前资料未保存。请清理已确认不用的资料或联系管理员扩容。")
+    """Kept for compatibility; Node Engine, not this Skill, enforces capacity."""
+    return None
 
 
 def storage_status() -> dict[str, int | None]:
@@ -270,6 +301,23 @@ def record_text(title: str, content: str, group_id: str | None = None, group_nam
         return {"id": asset_id, "title": title, "group_name": group["name"], "current_version": version["version_number"], **version}
 
 
+def _authorized_source(file_path: str | Path) -> Path:
+    raw = Path(file_path).expanduser()
+    if raw.is_symlink():
+        raise ValueError("资料文件不能是快捷方式或符号链接。")
+    try:
+        source = raw.resolve(strict=True)
+    except FileNotFoundError as exc:
+        raise ValueError("未找到需要保存的资料文件。") from exc
+    roots_raw = os.environ.get("PROJECT_ASSET_VAULT_IMPORT_ROOTS", str(Path(os.environ.get("HERMES_HOME", Path.home() / ".hermes")) / "uploads"))
+    roots = [Path(item).expanduser().resolve() for item in roots_raw.split(os.pathsep) if item]
+    if not any(source.is_relative_to(root) for root in roots):
+        raise ValueError("只能保存当前用户已上传或当前会话生成的资料文件。")
+    if not source.is_file():
+        raise ValueError("未找到需要保存的资料文件。")
+    return source
+
+
 def _copy_object(source: Path, asset_id: str, version_number: int) -> tuple[str, int, str]:
     if not source.is_file():
         raise ValueError("未找到需要保存的资料文件。")
@@ -278,44 +326,81 @@ def _copy_object(source: Path, asset_id: str, version_number: int) -> tuple[str,
     target = tenant_root() / "objects" / asset_id / f"v{version_number}-{digest[:16]}-{source.name}"
     target.parent.mkdir(parents=True, exist_ok=True)
     stage = tenant_root() / "staging" / f"{uuid4()}.part"
-    stage.write_bytes(data)
-    stage.replace(target)
+    try:
+        stage.write_bytes(data)
+        stage.replace(target)
+    except Exception:
+        stage.unlink(missing_ok=True)
+        raise
     return str(target), len(data), digest
 
 
+def _remove_copied_object(storage_path: str | None) -> None:
+    """Best-effort compensation for a copied object whose DB transaction failed."""
+    if not storage_path:
+        return
+    target = Path(storage_path)
+    target.unlink(missing_ok=True)
+    # Import creates a unique asset directory; remove it when it is now empty.
+    try:
+        target.parent.rmdir()
+    except OSError:
+        pass
+
+
 def import_file(title: str, file_path: str | Path, group_id: str | None = None, group_name: str | None = None, tags: list[str] | None = None) -> dict[str, Any]:
-    source = Path(file_path).expanduser().resolve()
+    source = _authorized_source(file_path)
     if not source.is_file():
         raise ValueError("未找到需要保存的资料文件。")
     size = source.stat().st_size
-    initialise()
-    with connection() as db:
-        _check_quota(db, size)
-        group = _group_for(db, group_id, group_name)
-        asset_id = _insert_asset(db, title, "file", "user_upload", group)
-        clean_tags = _set_tags(db, asset_id, tags or [])
-        storage_path, copied_size, digest = _copy_object(source, asset_id, 1)
-        version = _insert_version(db, asset_id, storage_path=storage_path, original_name=source.name, size_bytes=copied_size, sha256=digest, text_content="")
-        _index(db, asset_id, title, "", clean_tags)
-        _audit(db, "import_file", asset_id, {"source_name": source.name, "version": version["version_number"]})
-        return {"id": asset_id, "title": title, "group_name": group["name"], "current_version": version["version_number"], **version}
+    storage_path: str | None = None
+    try:
+        initialise()
+        with write_connection() as db:
+            _check_quota(db, size)
+            group = _group_for(db, group_id, group_name)
+            asset_id = _insert_asset(db, title, "file", "user_upload", group)
+            clean_tags = _set_tags(db, asset_id, tags or [])
+            storage_path, copied_size, digest = _copy_object(source, asset_id, 1)
+            version = _insert_version(db, asset_id, storage_path=storage_path, original_name=source.name, size_bytes=copied_size, sha256=digest, text_content="")
+            _index(db, asset_id, title, "", clean_tags)
+            _audit(db, "import_file", asset_id, {"source_name": source.name, "version": version["version_number"]})
+            db.commit()
+            return {"id": asset_id, "title": title, "group_name": group["name"], "current_version": version["version_number"], **version}
+    except sqlite3.Error as exc:
+        _remove_copied_object(storage_path)
+        raise _stable_database_error(exc) from exc
+    except Exception:
+        _remove_copied_object(storage_path)
+        raise
 
 
 def replace_version(asset_id: str, file_path: str | Path, change_note: str | None = None) -> dict[str, Any]:
-    source = Path(file_path).expanduser().resolve()
+    source = _authorized_source(file_path)
     if not source.is_file():
         raise ValueError("未找到替换资料文件。")
-    initialise()
-    with connection() as db:
-        row = _asset_row(db, asset_id)
-        if not row or row["status"] != "active":
-            raise ValueError("未找到可替换的当前用户资料。")
-        _check_quota(db, source.stat().st_size)
-        next_number = int(db.execute("SELECT COALESCE(MAX(version_number), 0)+1 AS next FROM versions WHERE asset_id=?", (asset_id,)).fetchone()["next"])
-        storage_path, copied_size, digest = _copy_object(source, asset_id, next_number)
-        version = _insert_version(db, asset_id, storage_path=storage_path, original_name=source.name, size_bytes=copied_size, sha256=digest, text_content="", change_note=change_note)
-        _audit(db, "replace_version", asset_id, {"version": version["version_number"], "change_note": change_note})
-        return {"asset_id": asset_id, **version}
+    storage_path: str | None = None
+    try:
+        initialise()
+        # Lock before calculating the next number, and keep that lock through
+        # the copy and commit so versions cannot race on (asset_id, number).
+        with write_connection() as db:
+            row = _asset_row(db, asset_id)
+            if not row or row["status"] != "active":
+                raise ValueError("未找到可替换的当前用户资料。")
+            _check_quota(db, source.stat().st_size)
+            next_number = int(db.execute("SELECT COALESCE(MAX(version_number), 0)+1 AS next FROM versions WHERE asset_id=?", (asset_id,)).fetchone()["next"])
+            storage_path, copied_size, digest = _copy_object(source, asset_id, next_number)
+            version = _insert_version(db, asset_id, storage_path=storage_path, original_name=source.name, size_bytes=copied_size, sha256=digest, text_content="", change_note=change_note)
+            _audit(db, "replace_version", asset_id, {"version": version["version_number"], "change_note": change_note})
+            db.commit()
+            return {"asset_id": asset_id, **version}
+    except sqlite3.Error as exc:
+        _remove_copied_object(storage_path)
+        raise _stable_database_error(exc) from exc
+    except Exception:
+        _remove_copied_object(storage_path)
+        raise
 
 
 def search_assets(query: str, limit: int = 20) -> list[dict[str, Any]]:
@@ -357,7 +442,8 @@ def get_asset(asset_id: str) -> dict[str, Any] | None:
         external = db.execute("SELECT resource_type, url, resource_id, representation, last_synced_at FROM external_resources WHERE asset_id=?", (asset_id,)).fetchone()
         links = [dict(item) for item in db.execute("SELECT target_type, target_id, relation_type, created_at FROM asset_links WHERE asset_id=? AND owner_id=? ORDER BY created_at", (asset_id, owner_id()))] if db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='asset_links'").fetchone() else []
         result = _brief(db, row)
-        result.update({"tags": tags, "versions": versions, "external_resource": dict(external) if external else None, "links": links})
+        current_text = db.execute("SELECT text_content FROM versions WHERE asset_id=? AND is_current=1", (asset_id,)).fetchone()
+        result.update({"tags": tags, "versions": versions, "external_resource": dict(external) if external else None, "links": links, "text_content": current_text["text_content"] if row["asset_kind"] == "text" and current_text else None})
         return result
 
 
