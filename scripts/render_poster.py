@@ -175,9 +175,9 @@ d.line((290, 631, 350, 631), fill=(222, 236, 253), width=5)
 d.ellipse((342, 623, 354, 635), fill=(104, 166, 244))
 d.line((590, 631, 650, 631), fill=(222, 236, 253), width=5)
 d.ellipse((592, 623, 604, 635), fill=(104, 166, 244))
-# Switching 3+2 to 3+3 changes the full lower grid geometry. Clear the entire
-# flat panel interior first so no inherited wide-card borders or copy can remain.
-d.rectangle((49, 659, 893, 1156), fill=WHITE)
+# Switching 3+2 to 3+3 changes the full lower grid geometry. Clear the lower
+# panel interior without painting across its two bottom rounded corners.
+d.rounded_rectangle((49, 659, 893, 1156), radius=24, fill=WHITE)
 
 cards = [
     # x1,y1,x2,y2,title,subtitle, icon visual size
