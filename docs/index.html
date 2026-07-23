@@ -17,6 +17,10 @@
     h2 { margin:0 0 14px; font-size:clamp(22px,5.5vw,30px); line-height:1.4; letter-spacing:-.02em; }
     p { margin:0 0 13px; color:#173d6e; font-size:16px; line-height:1.8; }
     ul { margin:0; padding-left:1.25em; color:#173d6e; font-size:16px; line-height:1.9; }
+    .intro-section { margin-top:22px; padding-top:20px; border-top:1px solid #dcebf8; }
+    .intro-section h3 { margin:0 0 10px; color:#0a4fba; font-size:18px; line-height:1.5; }
+    .intro-section p { margin-bottom:9px; }
+    .example { margin:10px 0 0; padding:12px 14px; border-radius:14px; background:#f5fbff; color:#275381; font-size:15px; line-height:1.8; white-space:pre-line; }
     .copybox { padding:18px; border:1px solid #bbdcf6; border-radius:18px; background:#f5fbff; color:#173d6e; font:600 15px/1.75 ui-monospace,SFMono-Regular,Menlo,Consolas,"Noto Sans CJK SC",monospace; white-space:pre-wrap; word-break:break-word; user-select:text; }
     button, .register-link { width:100%; min-height:56px; margin-top:18px; border:0; border-radius:16px; background:linear-gradient(135deg,#0871ee,#0757ca); color:#fff; font-size:18px; font-weight:800; box-shadow:0 12px 24px rgba(8,100,220,.24); cursor:pointer; }
     button:active, .register-link:active { transform:translateY(1px); }
@@ -36,15 +40,63 @@ https://raw.githubusercontent.com/xyxw1234-bot/project-asset-vault-skill/master/
     </section>
 
     <section class="card" aria-label="项目资料库能力介绍">
-      <h2>项目资料库能力介绍</h2>
-      <p>把您明确要求长期保存的文字、文件、图片、音频、视频、生成内容、普通网址和飞书资源链接，沉淀为当前用户自己的可检索、可分类、可恢复项目资产。</p>
-      <ul>
-        <li>按项目或工作方式建立资料分组；未指定时归入“待整理资料”。</li>
-        <li>保存文件、对话结论、网址与飞书链接，并支持按名称、项目和正文检索。</li>
-        <li>替换资料时保留旧版本；删除先进入回收站，确认后再执行后续操作。</li>
-        <li>可自行调整分组层级、标签、命名、字段、检索关键词和协作规则。</li>
-        <li>资料只在当前用户可信范围内使用；保存、删除和关联均需您的明确请求。</li>
-      </ul>
+      <h2>项目资料库已开通</h2>
+      <p>把您明确想长期保存的产品资料、销售资料、客户项目、学习资料、论文资料、文件、图片、方案、普通网址和已有飞书链接，整理成以后随时能找出来、能继续使用的资料资产。</p>
+
+      <section class="intro-section">
+        <h3>一，建立您的资料分组</h3>
+        <p>您可以按实际工作建立产品资料、销售资料、客户项目、学习资料或论文资料。</p>
+        <div class="example">您可以说：
+打开我的资料库。
+新建一个产品资料分组。
+打开张三公司项目。</div>
+      </section>
+
+      <section class="intro-section">
+        <h3>二，保存文件、文字和网址</h3>
+        <p>可以保存当前会话上传或生成的文件，也可以保存对话结论、普通网址和已有飞书链接。</p>
+        <div class="example">您可以说：
+把这个文件保存到销售资料。
+把刚才的方案整理成资料卡并保存。
+把这个网址归类到张三公司项目。</div>
+      </section>
+
+      <section class="intro-section">
+        <h3>三，找到资料和历史版本</h3>
+        <p>可以按名称、项目、正文、标签和资料类型查找资料。替换文件时，旧版会保留。</p>
+        <div class="example">您可以说：
+找张三公司的销售合同。
+找上次的产品方案。
+把这份合同替换成新版，旧版保留。</div>
+      </section>
+
+      <section class="intro-section">
+        <h3>四，飞书资料</h3>
+        <p>已有的飞书文档、表格或演示链接可以登记到对应项目，以后继续搜索和打开。</p>
+        <p>如果节点引擎已经配置并实际启用飞书创建能力，创建成功后的链接也会自动登记。没有可用飞书能力时，我会如实说明，不会假装已经创建文档或完成授权。</p>
+      </section>
+
+      <section class="intro-section">
+        <h3>五，回收站</h3>
+        <p>不需要的资料可以先移入回收站，以后仍可恢复。</p>
+        <div class="example">您可以说：
+把这张过期海报移到回收站。
+恢复我刚才删除的资料。</div>
+      </section>
+
+      <section class="intro-section">
+        <h3>六，按您的方式调整</h3>
+        <p>项目资料库是开放的。您可以随时调整分组、标签、命名、默认归类、资料卡字段、检索关键词、欢迎话术和与其他能力包的协作方式。</p>
+        <div class="example">您可以说：
+把客户项目改成我的项目分类。
+以后把合同默认归到销售资料。
+给资料库增加一个课程研发分组。</div>
+      </section>
+
+      <section class="intro-section">
+        <p>想系统了解全部能力和适合自己的用法，您可以直接说：</p>
+        <div class="example">请介绍一下项目资料库的全部能力，以及我可以怎么样使用它。</div>
+      </section>
     </section>
   </main>
   <div id="toast" role="status" aria-live="polite">复制成功</div>
