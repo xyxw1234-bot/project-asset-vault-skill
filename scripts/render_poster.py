@@ -230,7 +230,7 @@ d.rounded_rectangle((47, 1478, 895, 1643), radius=26, fill=NAVY)
 d.text((92, 1514), '请扫码安装项目资料库', font=F(38, 'bold'), fill=WHITE)
 d.text((92, 1573), '长按识别二维码，复制安装文案后发送给节点引擎', font=F(19), fill=WHITE)
 d.rounded_rectangle((694, 1491, 830, 1626), radius=12, fill=WHITE)
-qr_url = 'https://xyxw1234-bot.github.io/project-asset-vault-skill/'
+qr_url = 'http://47.105.114.119/feynman-h5/project-asset-vault/'
 qr = qrcode.make(qr_url).convert('RGB').resize((118, 118), Image.Resampling.NEAREST)
 im.paste(qr, (703, 1500))
 
