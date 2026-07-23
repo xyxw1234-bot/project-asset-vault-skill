@@ -50,7 +50,7 @@ case=(47,1179,895,1452);d.rounded_rectangle(case,24,fill=(244,251,255),outline=(
 casehero=hero_src.crop((210,380,900,1320)).resize((500,270)); im.paste(casehero,(48,1181));d=ImageDraw.Draw(im)
 d.text((570,1244),'资料不只是保存，',font=F(37),fill=ink);d.text((570,1294),'更要随时能调用。',font=F(37),fill=ink);d.text((570,1357),'把文件、链接与结论，',font=F(20),fill=(29,75,138));d.text((570,1390),'沉淀为可复用的项目资产。',font=F(20),fill=(29,75,138))
 # QR CTA
-url='https://xyxw1234-bot.github.io/project-asset-vault-skill/promo/'
+url='https://xyxw1234-bot.github.io/project-asset-vault-skill/'
 qr=qrcode.make(url).convert('RGB').resize((118,118))
 d.rounded_rectangle((47,1478,895,1643),26,fill=navy);d.text((92,1518),'请扫码安装项目资料库',font=F(38),fill=white);d.text((92,1577),'长按识别二维码，复制安装文案后发送给节点引擎',font=F(19),fill=white);d.rounded_rectangle((694,1491,830,1626),12,fill=white);im.paste(qr,(703,1500))
 im.save(OUT,quality=96)
