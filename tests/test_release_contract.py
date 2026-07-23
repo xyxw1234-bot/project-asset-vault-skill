@@ -22,6 +22,7 @@ class ReleaseContractTests(unittest.TestCase):
             "用户明确提出",
             "不得自动申请权限",
             "不得声称已保存",
+            "用户可自定义",
             "移入回收站",
         ):
             self.assertIn(sentence, skill)
